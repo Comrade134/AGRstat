@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>[AGR]Обитель зла</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1 id="title">[AGR]Обитель зла</h1>
+  <p id="subtitle" class="muted"></p>
+  <p id="updated" class="muted small"></p>
+</header>
+<main>
+  <section class="controls">
+    <label>Период
+      <select id="period"></select>
+    </label>
+    <span id="custom" class="custom" hidden>
+      <input type="date" id="dfrom" aria-label="С"> <span>–</span> <input type="date" id="dto" aria-label="По">
+    </span>
+    <label class="grow">Найти игрока
+      <input type="search" id="search" placeholder="ник" autocomplete="off">
+    </label>
+  </section>
+  <p id="summary" class="muted"></p>
+  <div class="tablewrap">
+    <table id="rating">
+      <thead><tr>
+        <th data-sort="place" class="num">Место</th>
+        <th data-sort="name">Игрок</th>
+        <th data-sort="chests" class="num">Сундуков</th>
+        <th data-sort="points" class="num">Баллы</th>
+      </tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <p id="empty" class="muted" hidden>За выбранный период нет данных.</p>
+  <section id="srcsec">
+    <h2>Откуда сундуки</h2>
+    <p class="muted small" id="srcnote"></p>
+    <label class="check"><input type="checkbox" id="levels"> показать по уровням</label>
+    <div class="tablewrap">
+      <table id="srctable">
+        <thead><tr><th>Тип источника</th><th class="num">Сундуков</th><th class="num">Доля</th><th class="num">Баллы</th></tr></thead>
+        <tbody id="srcbody"></tbody>
+      </table>
+    </div>
+  </section>
+  <details id="rules">
+    <summary>Как начисляются баллы</summary>
+    <table id="rulestable"><thead><tr><th>Источник сундука</th><th class="num">Баллов за сундук</th></tr></thead><tbody id="rulesbody"></tbody></table>
+  </details>
+  <p id="note" class="muted small"></p>
+</main>
+<div id="modal" class="modal" hidden>
+  <div class="card" role="dialog" aria-modal="true">
+    <button id="close" class="close" aria-label="Закрыть">×</button>
+    <div id="cardbody"></div>
+  </div>
+</div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
