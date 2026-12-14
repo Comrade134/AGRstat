@@ -54,7 +54,7 @@
 
   // ---------- рейтинг ----------
   function pointsOf(si) { var v = D.points[si]; return (v === null || v === undefined) ? 0 : v; }
-  function rate(from, to) {
+  function rate(from, to, allowed, withZero) {
     var res = [];
     D.players.forEach(function (p) {
       var chests = 0, pts = 0, bySrc = {};
@@ -62,10 +62,11 @@
         if ((from && day < from) || (to && day >= to)) return;
         var m = p.d[day];
         Object.keys(m).forEach(function (si) {
+          if (allowed && !allowed[si]) return;
           chests += m[si]; pts += m[si] * pointsOf(si); bySrc[si] = (bySrc[si] || 0) + m[si];
         });
       });
-      if (chests) res.push({name: p.n, chests: chests, points: Math.round(pts * 1e6) / 1e6, bySrc: bySrc, ref: p});
+      if (chests || (withZero && p.norm)) res.push({name: p.n, chests: chests, points: Math.round(pts * 1e6) / 1e6, bySrc: bySrc, ref: p});
     });
     res.sort(function (a, b) { return (b.points - a.points) || (b.chests - a.chests) || (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : (a.name.toLowerCase() > b.name.toLowerCase() ? 1 : 0)); });
     var place = 0, prev = null;
@@ -114,7 +115,20 @@
     return {total: total, types: list};
   }
 
-  window.ChestCore = {sourceStats: sourceStats, sourceType: sourceType, rate: rate, quick: quick, weeklyPoints: weeklyPoints, allDays: allDays, weekList: weekList,
+  function allowedSet(src) {              // "all" | "t:Тип" | "s:индекс источника" -> множество индексов источников или null
+    if (!src || src === "all") return null;
+    var set = {};
+    if (src.indexOf("t:") === 0) { D.sources.forEach(function (s, i) { if (sourceType(s) === src.slice(2)) set[i] = 1; }); }
+    else { set[src.slice(2)] = 1; }
+    return set;
+  }
+  function daysIn(from, to) {
+    if (!from || !to) return null;
+    return Math.round((parseISO(to).getTime() - parseISO(from).getTime()) / 86400000);
+  }
+  function normOf(player, days) { return (player.norm > 0 && days) ? player.norm * days / 7 : null; }
+
+  window.ChestCore = {allowedSet: allowedSet, daysIn: daysIn, normOf: normOf, sourceStats: sourceStats, sourceType: sourceType, rate: rate, quick: quick, weeklyPoints: weeklyPoints, allDays: allDays, weekList: weekList,
                       monthList: monthList, fmtNum: fmtNum, iso: iso, parseISO: parseISO, mondayOf: mondayOf};
 
   // ---------- интерфейс ----------
@@ -130,7 +144,17 @@
   }
   function clear(e) { while (e.firstChild) e.removeChild(e.firstChild); }
 
-  var state = {period: "all", sort: "points", dir: -1, query: "", from: null, to: null, title: "Всё время"};
+  var state = {period: "all", sort: "points", dir: -1, query: "", from: null, to: null, title: "Всё время", src: "all"};
+  function parseHash() {
+    var raw = (location.hash || "").slice(1), out = {};
+    if (raw.indexOf("=") < 0) { if (raw) out.p = decodeURIComponent(raw); return out; }
+    raw.split("&").forEach(function (kv) { var i = kv.indexOf("="); if (i > 0) out[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
+    return out;
+  }
+  function srcTitle() {
+    if (state.src === "all") return "";
+    return state.src.indexOf("t:") === 0 ? state.src.slice(2) : D.sources[state.src.slice(2)];
+  }
   var T = today(), Q = quick(T), DAYS = allDays();
 
   function fillPeriods() {
@@ -147,6 +171,26 @@
       return ["m:" + m, MONTHS[+m.slice(5, 7) - 1] + " " + m.slice(0, 4)]; }));
     group("Другое", [["custom", "Свои даты…"]]);
   }
+  function fillSources() {
+    var sel = $("srcfilter"); clear(sel);
+    sel.appendChild(h("option", {value: "all", text: "Все источники"}));
+    var st = sourceStats(null, null), g1 = h("optgroup", {label: "По типу источника"});
+    st.types.forEach(function (g) { g1.appendChild(h("option", {value: "t:" + g.type, text: g.type + " (" + g.chests + ")"})); });
+    sel.appendChild(g1);
+    var cnt = {}; D.players.forEach(function (p) { Object.keys(p.d).forEach(function (d) { Object.keys(p.d[d]).forEach(function (si) { cnt[si] = (cnt[si] || 0) + p.d[d][si]; }); }); });
+    var g2 = h("optgroup", {label: "По конкретному источнику"});
+    Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; }).forEach(function (si) {
+      g2.appendChild(h("option", {value: "s:" + si, text: D.sources[si] + " (" + cnt[si] + ")"}));
+    });
+    sel.appendChild(g2);
+  }
+  function validSrc(v) {
+    if (v === "all") return true;
+    if (v.indexOf("t:") === 0) return D.sources.some(function (s) { return sourceType(s) === v.slice(2); });
+    return v.indexOf("s:") === 0 && D.sources[v.slice(2)] !== undefined;
+  }
+  function validPeriod(p) { return !!(Q[p] || p === "custom" || p.indexOf("w:") === 0 || p.indexOf("m:") === 0); }
+
   function applyPeriod() {
     var v = state.period;
     $("custom").hidden = v !== "custom";
@@ -161,32 +205,52 @@
 
   function render() {
     applyPeriod();
-    var rows = rate(state.from, state.to), total = rows.length, top = rows.length ? rows[0].points : 0;
+    var days = daysIn(state.from, state.to);
+    var hasNorms = !!(D.norms && D.norms.any);
+    var normsOn = hasNorms && state.src === "all" && days !== null;
+    $("zerowrap").hidden = !normsOn;
+    $("pcthead").hidden = !normsOn;
+    var rows = rate(state.from, state.to, allowedSet(state.src), normsOn && $("zero").checked);
+    rows.forEach(function (r) {
+      r.norm = normOf(r.ref, days); r.pct = r.norm ? 100 * r.points / r.norm : null;
+    });
+    var total = rows.length, top = rows.length ? rows[0].points : 0;
     var q = state.query.trim().toLowerCase();
     var shown = rows.filter(function (r) { return !q || r.name.toLowerCase().indexOf(q) >= 0; });
     var key = state.sort, dir = state.dir;
+    if (key === "pct" && !normsOn) key = "points";
     shown.sort(function (a, b) {
-      var x = key === "name" ? a.name.toLowerCase() : (key === "place" ? a.place : a[key]);
-      var y = key === "name" ? b.name.toLowerCase() : (key === "place" ? b.place : b[key]);
+      var x = key === "name" ? a.name.toLowerCase() : (key === "place" ? a.place : (key === "pct" ? (a.pct === null ? -1 : a.pct) : a[key]));
+      var y = key === "name" ? b.name.toLowerCase() : (key === "place" ? b.place : (key === "pct" ? (b.pct === null ? -1 : b.pct) : b[key]));
       return (x < y ? -1 : x > y ? 1 : 0) * dir;
     });
     var sumC = 0, sumP = 0; rows.forEach(function (r) { sumC += r.chests; sumP += r.points; });
-    $("summary").textContent = state.title + ": игроков " + total + ", сундуков " + fmtNum(sumC) + ", баллов " + fmtNum(sumP);
+    var st = srcTitle();
+    $("summary").textContent = state.title + (st ? " · " + st : "") + ": игроков " + total + ", сундуков " + fmtNum(sumC) + ", баллов " + fmtNum(sumP);
     var tb = $("tbody"); clear(tb);
     shown.forEach(function (r) {
-      var tr = h("tr", {cls: q ? "found" : ""});
-      tr.appendChild(h("td", {cls: "num place" + (r.place <= 3 ? " p" + r.place : ""), text: String(r.place)}));
+      var tr = h("tr", {cls: (q ? "found" : "") + (r.chests ? "" : " zero")});
+      tr.appendChild(h("td", {cls: "num place" + (r.place <= 3 && r.chests ? " p" + r.place : ""), text: String(r.place)}));
       var nm = h("td", {cls: "name barcell"}, [r.name]);
       if (top > 0) { var bar = h("span", {cls: "bar"}); bar.style.width = Math.max(2, Math.round(100 * r.points / top)) + "%"; nm.appendChild(bar); }
       tr.appendChild(nm);
       tr.appendChild(h("td", {cls: "num", text: fmtNum(r.chests)}));
       tr.appendChild(h("td", {cls: "num", text: fmtNum(r.points)}));
+      if (normsOn) {
+        if (r.pct === null) tr.appendChild(h("td", {cls: "num pct none", text: "—"}));
+        else {
+          var fill = h("i"); fill.style.width = Math.min(100, Math.round(r.pct)) + "%";
+          var cls = r.pct >= 100 ? "ok" : (r.pct >= 50 ? "mid" : "low");
+          tr.appendChild(h("td", {cls: "num pct " + cls, title: "Норма за период: " + fmtNum(Math.round(r.norm * 10) / 10) + " баллов"},
+            [h("b", {text: Math.round(r.pct) + "%"}), h("span", {cls: "pctbar"}, [fill])]));
+        }
+      }
       tr.addEventListener("click", function () { openCard(r); });
       tb.appendChild(tr);
     });
     $("empty").hidden = shown.length > 0;
     renderSources();
-    try { history.replaceState(null, "", "#" + encodeURIComponent(state.period)); } catch (e) {}
+    try { history.replaceState(null, "", "#p=" + encodeURIComponent(state.period) + (state.src !== "all" ? "&s=" + encodeURIComponent(state.src) : "")); } catch (e) {}
   }
 
   function renderSources() {
@@ -200,7 +264,7 @@
       return h("td", {cls: "num"}, [bar, (pc >= 10 ? pc.toFixed(0) : pc.toFixed(1).replace(".", ",")) + "%"]);
     }
     st.types.forEach(function (g) {
-      body.appendChild(h("tr", {cls: "type"}, [h("td", {text: g.type}), h("td", {cls: "num", text: fmtNum(g.chests)}), share(g.chests),
+      body.appendChild(h("tr", {cls: "type" + (state.src === "t:" + g.type ? " hl" : "")}, [h("td", {text: g.type}), h("td", {cls: "num", text: fmtNum(g.chests)}), share(g.chests),
         h("td", {cls: "num", text: fmtNum(g.points)})]));
       if (levels && (g.levels.length > 1 || g.levels[0].name !== g.type)) g.levels.forEach(function (l) {
         body.appendChild(h("tr", {cls: "sub"}, [h("td", {text: l.name}), h("td", {cls: "num", text: fmtNum(l.chests)}), share(l.chests),
@@ -249,15 +313,18 @@
     $("subtitle").textContent = D.subtitle || "";
     $("updated").textContent = "Обновлено: " + (D.generated || "") + ". " + (D.basis === "got" ? "Период считается по дате получения сундука." : "Период считается по дате чтения.");
     $("note").textContent = D.note || "Ники и время читаются программой автоматически и могут содержать ошибки; время получения сундука приблизительное.";
-    fillPeriods();
+    fillPeriods(); fillSources();
     var rb = $("rulesbody"); clear(rb);
     D.sources.map(function (s, i) { return [s, D.points[i]]; }).sort(function (a, b) { return (b[1] || 0) - (a[1] || 0); }).forEach(function (p) {
       rb.appendChild(h("tr", {}, [h("td", {text: p[0]}), h("td", {cls: "num", text: (p[1] === null || p[1] === undefined) ? "—" : fmtNum(p[1])})]));
     });
-    var hash = decodeURIComponent((location.hash || "").slice(1));
-    if (hash && ($("period").querySelector ? $("period").querySelector('option[value="' + hash + '"]') : true)) { state.period = hash; }
-    $("period").value = state.period;
+    var hv = parseHash();
+    if (hv.p && validPeriod(hv.p)) state.period = hv.p;
+    if (hv.s && validSrc(hv.s)) state.src = hv.s;
+    $("period").value = state.period; $("srcfilter").value = state.src;
     $("period").addEventListener("change", function () { state.period = this.value; render(); });
+    $("srcfilter").addEventListener("change", function () { state.src = this.value; render(); });
+    $("zero").addEventListener("change", render);
     $("dfrom").addEventListener("change", render); $("dto").addEventListener("change", render);
     $("search").addEventListener("input", function () { state.query = this.value; render(); });
     Array.prototype.forEach.call(document.querySelectorAll("th[data-sort]"), function (th) {
