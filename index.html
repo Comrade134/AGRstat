@@ -21,10 +21,14 @@
     <span id="custom" class="custom" hidden>
       <input type="date" id="dfrom" aria-label="С"> <span>–</span> <input type="date" id="dto" aria-label="По">
     </span>
+    <label>Источник
+      <select id="srcfilter"></select>
+    </label>
     <label class="grow">Найти игрока
       <input type="search" id="search" placeholder="ник" autocomplete="off">
     </label>
   </section>
+  <label class="check" id="zerowrap" hidden><input type="checkbox" id="zero" checked> показывать игроков без сундуков за период</label>
   <p id="summary" class="muted"></p>
   <div class="tablewrap">
     <table id="rating">
@@ -33,6 +37,7 @@
         <th data-sort="name">Игрок</th>
         <th data-sort="chests" class="num">Сундуков</th>
         <th data-sort="points" class="num">Баллы</th>
+        <th data-sort="pct" class="num" id="pcthead" hidden>Норма</th>
       </tr></thead>
       <tbody id="tbody"></tbody>
     </table>
