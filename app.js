@@ -172,15 +172,18 @@
     group("Другое", [["custom", "Свои даты…"]]);
   }
   function fillSources() {
+    function alpha(x, y) { return x.localeCompare(y, "ru", {numeric: true, sensitivity: "base"}); }
     var sel = $("srcfilter"); clear(sel);
     sel.appendChild(h("option", {value: "all", text: "Все источники"}));
     var st = sourceStats(null, null), g1 = h("optgroup", {label: "По типу источника"});
-    st.types.forEach(function (g) { g1.appendChild(h("option", {value: "t:" + g.type, text: g.type + " (" + g.chests + ")"})); });
+    st.types.slice().sort(function (a, b) { return alpha(a.type, b.type); }).forEach(function (g) {
+      g1.appendChild(h("option", {value: "t:" + g.type, text: g.type}));
+    });
     sel.appendChild(g1);
-    var cnt = {}; D.players.forEach(function (p) { Object.keys(p.d).forEach(function (d) { Object.keys(p.d[d]).forEach(function (si) { cnt[si] = (cnt[si] || 0) + p.d[d][si]; }); }); });
+    var seen = {}; D.players.forEach(function (p) { Object.keys(p.d).forEach(function (d) { Object.keys(p.d[d]).forEach(function (si) { seen[si] = 1; }); }); });
     var g2 = h("optgroup", {label: "По конкретному источнику"});
-    Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; }).forEach(function (si) {
-      g2.appendChild(h("option", {value: "s:" + si, text: D.sources[si] + " (" + cnt[si] + ")"}));
+    Object.keys(seen).sort(function (a, b) { return alpha(D.sources[a], D.sources[b]); }).forEach(function (si) {
+      g2.appendChild(h("option", {value: "s:" + si, text: D.sources[si]}));
     });
     sel.appendChild(g2);
   }
@@ -239,38 +242,16 @@
       if (normsOn) {
         if (r.pct === null) tr.appendChild(h("td", {cls: "num pct none", text: "—"}));
         else {
-          var fill = h("i"); fill.style.width = Math.min(100, Math.round(r.pct)) + "%";
           var cls = r.pct >= 100 ? "ok" : (r.pct >= 50 ? "mid" : "low");
-          tr.appendChild(h("td", {cls: "num pct " + cls, title: "Норма за период: " + fmtNum(Math.round(r.norm * 10) / 10) + " баллов"},
-            [h("b", {text: Math.round(r.pct) + "%"}), h("span", {cls: "pctbar"}, [fill])]));
+          tr.appendChild(h("td", {cls: "num pct " + cls, title: "Норма за период: " + fmtNum(Math.round(r.norm * 10) / 10) + " баллов",
+            text: Math.round(r.pct) + "%"}));
         }
       }
       tr.addEventListener("click", function () { openCard(r); });
       tb.appendChild(tr);
     });
     $("empty").hidden = shown.length > 0;
-    renderSources();
     try { history.replaceState(null, "", "#p=" + encodeURIComponent(state.period) + (state.src !== "all" ? "&s=" + encodeURIComponent(state.src) : "")); } catch (e) {}
-  }
-
-  function renderSources() {
-    var st = sourceStats(state.from, state.to), body = $("srcbody"); clear(body);
-    var levels = $("levels").checked;
-    $("srcsec").hidden = st.total === 0;
-    $("srcnote").textContent = state.title + ": всего сундуков " + fmtNum(st.total) + ", типов источника " + st.types.length;
-    function share(c) {
-      var pc = st.total ? 100 * c / st.total : 0, bar = h("span", {cls: "share"});
-      bar.style.width = Math.max(2, Math.round(pc * 0.8)) + "px";
-      return h("td", {cls: "num"}, [bar, (pc >= 10 ? pc.toFixed(0) : pc.toFixed(1).replace(".", ",")) + "%"]);
-    }
-    st.types.forEach(function (g) {
-      body.appendChild(h("tr", {cls: "type" + (state.src === "t:" + g.type ? " hl" : "")}, [h("td", {text: g.type}), h("td", {cls: "num", text: fmtNum(g.chests)}), share(g.chests),
-        h("td", {cls: "num", text: fmtNum(g.points)})]));
-      if (levels && (g.levels.length > 1 || g.levels[0].name !== g.type)) g.levels.forEach(function (l) {
-        body.appendChild(h("tr", {cls: "sub"}, [h("td", {text: l.name}), h("td", {cls: "num", text: fmtNum(l.chests)}), share(l.chests),
-          h("td", {cls: "num", text: fmtNum(l.points)})]));
-      });
-    });
   }
 
   function openCard(r) {
@@ -334,7 +315,6 @@
         render();
       });
     });
-    $("levels").addEventListener("change", render);
     $("close").addEventListener("click", function () { $("modal").hidden = true; });
     $("modal").addEventListener("click", function (e) { if (e.target === this) this.hidden = true; });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") $("modal").hidden = true; });
