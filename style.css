@@ -50,4 +50,13 @@ tr.sub td:first-child{padding-left:30px}
 #srctable tbody tr{cursor:default}
 #srctable tbody tr:hover{background:transparent}
 .share{display:inline-block;height:6px;border-radius:3px;background:var(--bar);opacity:.6;vertical-align:middle;margin-right:6px}
+.pct{min-width:120px}
+tr.hl td{background:var(--hl)}
+.pctbar{display:block;height:5px;margin-top:3px;border-radius:3px;background:var(--line);overflow:hidden}
+.pctbar i{display:block;height:100%;background:var(--bar)}
+.pct.ok b{color:#2e9d57}.pct.ok i{background:#2e9d57}
+.pct.mid b{color:#d28a00}.pct.mid i{background:#d28a00}
+.pct.low b{color:#d04a4a}.pct.low i{background:#d04a4a}
+.pct.none{color:var(--muted)}
+tr.zero td{color:var(--muted)}
 footer{height:30px}
