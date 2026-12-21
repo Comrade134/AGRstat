@@ -144,7 +144,7 @@
   }
   function clear(e) { while (e.firstChild) e.removeChild(e.firstChild); }
 
-  var state = {period: "all", sort: "points", dir: -1, query: "", from: null, to: null, title: "Всё время", src: "all"};
+  var state = {period: "this_week", sort: "points", dir: -1, query: "", from: null, to: null, title: "Всё время", src: "all"};
   function parseHash() {
     var raw = (location.hash || "").slice(1), out = {};
     if (raw.indexOf("=") < 0) { if (raw) out.p = decodeURIComponent(raw); return out; }
@@ -302,6 +302,7 @@
     var hv = parseHash();
     if (hv.p && validPeriod(hv.p)) state.period = hv.p;
     if (hv.s && validSrc(hv.s)) state.src = hv.s;
+    if (!hv.p && !rate(Q.this_week.from, Q.this_week.to, null, false).length) state.period = "all";   // неделя ещё пуста — открываем «Всё время»
     $("period").value = state.period; $("srcfilter").value = state.src;
     $("period").addEventListener("change", function () { state.period = this.value; render(); });
     $("srcfilter").addEventListener("change", function () { state.src = this.value; render(); });
